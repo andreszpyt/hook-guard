@@ -4,10 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch src/server.ts",
+    "dev:worker": "tsx watch src/workers/webhook.worker.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "worker": "node dist/workers/webhook.worker.js"
   },
   "keywords": [],
   "author": "",
@@ -16,8 +17,10 @@
   "dependencies": {
     "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "^6.19.3",
+    "bullmq": "^6.9.1",
     "dotenv": "^18.0.10",
     "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -30,6 +33,7 @@
     "esbuild@0.28.2": true,
     "prisma@6.19.3": true,
     "@prisma/engines@6.19.3": true,
-    "@prisma/client@6.19.3": true
+    "@prisma/client@6.19.3": true,
+    "msgpackr-extract@3.0.7": true
   }
 }
