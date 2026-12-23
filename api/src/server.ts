@@ -1,10 +1,12 @@
 import Fastify from "fastify";
 import {env} from "./env";
+import {prisma} from "./lib/prisma";
 
 const app = Fastify({ logger: true });
 
 app.get("/health", async () => {
-    return { status: "ok" };
+    const totalEvents = await prisma.webhookEvent.count();
+    return { status: "ok", db: "connected", totalEvents };
 });
 
 const start = async () => {
