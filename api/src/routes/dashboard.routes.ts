@@ -1,6 +1,7 @@
 import type { WebhookStatus } from "../generated/prisma/client.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { requireDashboardToken } from "../lib/dashboard-auth.js";
 import { prisma } from "../lib/prisma.js";
 import { webhookQueue } from "../queues/webhook.queue.js";
 
@@ -25,6 +26,8 @@ function calculatePercentile(sortedValues: number[], percentile: number): number
 }
 
 export async function dashboardRoutes(app: FastifyInstance) {
+    app.addHook("onRequest", requireDashboardToken);
+
     app.get("/events", async (request, reply) => {
         const parsedQuery = listEventsQuerySchema.safeParse(request.query);
 
