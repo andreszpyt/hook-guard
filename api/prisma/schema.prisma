@@ -1,0 +1,58 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WebhookStatus {
+  PENDING
+  DELIVERED
+  FAILED
+  DLQ
+}
+
+model ApiKey {
+  id              String         @id @default(uuid())
+  name            String
+  keyHash         String         @unique
+  rateLimitPerMin Int            @default(60)
+  createdAt       DateTime       @default(now())
+  events          WebhookEvent[]
+}
+
+model WebhookEvent {
+  id             String        @id @default(uuid())
+  idempotencyKey String        @unique
+  endpointUrl    String
+  payload        Json
+  status         WebhookStatus @default(PENDING)
+  attempts       Int           @default(0)
+  lastError      String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  apiKeyId   String
+  apiKey     ApiKey            @relation(fields: [apiKeyId], references: [id])
+  deliveries DeliveryAttempt[]
+}
+
+model DeliveryAttempt {
+  id           String   @id @default(uuid())
+  statusCode   Int?
+  responseBody String?
+  durationMs   Int
+  createdAt    DateTime @default(now())
+
+  eventId String
+  event   WebhookEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
