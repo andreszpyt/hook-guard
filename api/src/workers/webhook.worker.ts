@@ -1,6 +1,7 @@
 import { Worker, type Job } from "bullmq";
 import { prisma } from "../lib/prisma.js";
 import { createRedisConnection } from "../lib/redis.js";
+import { safePostJson } from "../lib/safe-request.js";
 import { WEBHOOK_QUEUE_NAME, type WebhookJobData } from "../queues/webhook.queue.js";
 
 async function processWebhook(job: Job<WebhookJobData>) {
@@ -21,21 +22,18 @@ async function processWebhook(job: Job<WebhookJobData>) {
     let errorMessage: string | null = null;
 
     try {
-        const response = await fetch(event.endpointUrl, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-HookGuard-Event-Id": event.id
-            },
-            body: JSON.stringify(event.payload),
-            signal: AbortSignal.timeout(5000)
-        });
+        const response = await safePostJson(
+            event.endpointUrl,
+            event.payload,
+            { "X-HookGuard-Event-Id": event.id },
+            5000
+        );
 
-        statusCode = response.status;
-        responseBody = (await response.text()).slice(0, 5000);
+        statusCode = response.statusCode;
+        responseBody = response.body.slice(0, 5000);
 
-        if (!response.ok) {
-            errorMessage = `HTTP ${response.status}`;
+        if (statusCode < 200 || statusCode >= 300) {
+            errorMessage = `HTTP ${statusCode}`;
         }
     } catch (err) {
         errorMessage = err instanceof Error ? err.message : "Unknown network error";

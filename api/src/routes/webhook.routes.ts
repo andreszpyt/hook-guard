@@ -4,10 +4,14 @@ import { Prisma } from "../generated/prisma/client.js";
 import { hashApiKey } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
 import { checkRateLimit } from "../lib/rate-limit.js";
+import { getEndpointUrlError } from "../lib/safe-request.js";
 import { webhookQueue } from "../queues/webhook.queue.js";
 
 const ingestWebhookBodySchema = z.object({
-    endpointUrl: z.string().url(),
+    endpointUrl: z.string().superRefine((value, ctx) => {
+        const message = getEndpointUrlError(value);
+        if (message) ctx.addIssue({ code: "custom", message });
+    }),
     payload: z.record(z.string(), z.unknown()),
 });
 
