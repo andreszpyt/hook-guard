@@ -4,7 +4,10 @@ import { z } from 'zod';
 const envSchema = z.object({
     PORT: z.coerce.number().default(3333),
     DATABASE_URL: z.url(),
-    REDIS_URL: z.url()
+    REDIS_URL: z.url(),
+    DASHBOARD_TOKEN: z.string().min(32),
+    // Development only: lets webhooks target localhost and private networks.
+    ALLOW_PRIVATE_ENDPOINTS: z.stringbool().default(false)
 });
 
 const parsed = envSchema.safeParse(process.env);
