@@ -1,1 +1,5 @@
 .idea
+*.iml
+.idea/
+/api/.env
+/dashboard/.env.local

@@ -225,7 +225,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
         for (const attempt of attempts) {
             const date = attempt.createdAt;
             const isoHourKey = date.toISOString().slice(0, 13);
-            const label = `${String(date.getHours()).padStart(2, "0")}:00`;
+            const label = `${String(date.getUTCHours()).padStart(2, "0")}:00`;
 
             const current = buckets.get(isoHourKey) ?? {
                 hour: label,
