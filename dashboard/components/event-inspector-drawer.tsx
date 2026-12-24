@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCcw, X } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
-import type { WebhookEventDetail } from "@/types/hookguard";
+import { RotateCcw, Sparkles, X } from "lucide-react";
+import type { DiagnoseResponse, WebhookEventDetail } from "@/types/hookguard";
 
 interface EventInspectorDrawerProps {
     eventId: string;
@@ -32,6 +32,10 @@ function isSuccessStatus(statusCode: number | null): boolean {
     return statusCode !== null && statusCode >= 200 && statusCode < 300;
 }
 
+function isHttpErrorStatus(statusCode: number | null): boolean {
+    return statusCode !== null && statusCode >= 400 && statusCode <= 599;
+}
+
 export function EventInspectorDrawer({
                                          eventId,
                                          onClose,
@@ -42,6 +46,54 @@ export function EventInspectorDrawer({
     const [event, setEvent] = useState<WebhookEventDetail | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    const [diagnoses, setDiagnoses] = useState<Record<string, DiagnoseResponse>>({});
+    const [diagnosingId, setDiagnosingId] = useState<string | null>(null);
+    const [diagnosisErrors, setDiagnosisErrors] = useState<Record<string, string>>({});
+
+    async function handleDiagnose(deliveryId: string) {
+        setDiagnosingId(deliveryId);
+        setDiagnosisErrors((prev) => {
+            const next = { ...prev };
+            delete next[deliveryId];
+            return next;
+        });
+
+        try {
+            const response = await fetch(
+                `/api/events/${encodeURIComponent(eventId)}/deliveries/${encodeURIComponent(deliveryId)}/diagnose`,
+                { method: "POST" }
+            );
+
+            const data = (await response.json().catch(() => null)) as
+                | (DiagnoseResponse & { error?: string })
+                | null;
+
+            if (!response.ok || !data?.diagnosis) {
+                throw new Error(
+                    data?.error ??
+                    `Falha ao diagnosticar erro (HTTP ${response.status}).`
+                );
+            }
+
+            setDiagnoses((prev) => ({
+                ...prev,
+                [deliveryId]: {
+                    diagnosis: data.diagnosis,
+                    model: data.model,
+                },
+            }));
+        } catch (err) {
+            setDiagnosisErrors((prev) => ({
+                ...prev,
+                [deliveryId]:
+                    err instanceof Error
+                        ? err.message
+                        : "Erro ao consultar diagnóstico com IA.",
+            }));
+        } finally {
+            setDiagnosingId(null);
+        }
+    }
 
     useEffect(() => {
         const controller = new AbortController();
@@ -221,6 +273,8 @@ export function EventInspectorDrawer({
                                     <div className="space-y-3">
                                         {event.deliveries.map((attempt) => {
                                             const ok = isSuccessStatus(attempt.statusCode);
+                                            const diagnosisEntry = diagnoses[attempt.id];
+                                            const diagnosisError = diagnosisErrors[attempt.id];
                                             return (
                                                 <div
                                                     key={attempt.id}
@@ -243,8 +297,63 @@ export function EventInspectorDrawer({
                                                     </div>
 
                                                     <pre className="mt-3 max-h-48 overflow-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-zinc-300">
-                            {formatResponseBody(attempt.responseBody)}
-                          </pre>
+                                                        {formatResponseBody(attempt.responseBody)}
+                                                    </pre>
+
+                                                    {isHttpErrorStatus(attempt.statusCode) && (
+                                                        <div className="mt-3 space-y-2 border-t border-zinc-800 pt-3">
+                                                            <button
+                                                                type="button"
+                                                                disabled={diagnosingId !== null}
+                                                                onClick={() => handleDiagnose(attempt.id)}
+                                                                className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-medium text-violet-300 transition hover:bg-violet-500/20 disabled:opacity-50"
+                                                            >
+                                                                <Sparkles
+                                                                    className={`h-3.5 w-3.5 ${diagnosingId === attempt.id ? "animate-pulse" : ""}`}
+                                                                />
+                                                                {diagnosingId === attempt.id
+                                                                    ? "Analisando..."
+                                                                    : diagnosisEntry
+                                                                        ? "Reanalisar com IA"
+                                                                        : "Diagnosticar erro com IA"}
+                                                            </button>
+
+                                                            {diagnosisError && (
+                                                                <div className="rounded-md border border-red-900/60 bg-red-950/40 p-2.5 text-xs text-red-300">
+                                                                    {diagnosisError}
+                                                                </div>
+                                                            )}
+
+                                                            {diagnosisEntry && (
+                                                                <div className="space-y-2 rounded-md border border-violet-500/30 bg-violet-950/20 p-3 text-xs">
+                                                                    <div className="flex items-center justify-between gap-2 text-violet-300">
+                                                                        <span className="font-semibold">Diagnóstico da IA</span>
+                                                                        <span className="font-mono text-[11px] text-violet-400/80">
+                                                                            {diagnosisEntry.model}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div>
+                                                                        <span className="text-zinc-400">Resumo: </span>
+                                                                        <span className="text-zinc-200">
+                                                                            {diagnosisEntry.diagnosis.summary}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div>
+                                                                        <span className="text-zinc-400">Causa provável: </span>
+                                                                        <span className="text-zinc-200">
+                                                                            {diagnosisEntry.diagnosis.probableCause}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div>
+                                                                        <span className="text-zinc-400">Ação sugerida: </span>
+                                                                        <span className="text-zinc-200">
+                                                                            {diagnosisEntry.diagnosis.suggestedAction}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })}

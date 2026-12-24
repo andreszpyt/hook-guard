@@ -63,3 +63,14 @@ export interface ReplayResponse {
     status: WebhookStatus;
     replayed: boolean;
 }
+
+export interface ErrorDiagnosis {
+    summary: string;
+    probableCause: string;
+    suggestedAction: string;
+}
+
+export interface DiagnoseResponse {
+    diagnosis: ErrorDiagnosis;
+    model: string;
+}

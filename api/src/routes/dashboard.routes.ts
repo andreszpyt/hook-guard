@@ -4,6 +4,10 @@ import { z } from "zod";
 import { requireDashboardToken } from "../lib/dashboard-auth.js";
 import { prisma } from "../lib/prisma.js";
 import { webhookQueue } from "../queues/webhook.queue.js";
+import {
+    AiDiagnosisError,
+    diagnoseWebhookError,
+} from "../lib/ai-diagnosis.js";
 
 const listEventsQuerySchema = z.object({
     status: z.enum(["PENDING", "DELIVERED", "FAILED", "DLQ"]).optional(),
@@ -12,6 +16,11 @@ const listEventsQuerySchema = z.object({
 
 const eventIdParamsSchema = z.object({
     id: z.string().uuid(),
+});
+
+const diagnoseParamsSchema = z.object({
+    id: z.uuid(),
+    deliveryId: z.uuid(),
 });
 
 const metricsQuerySchema = z.object({
@@ -27,6 +36,68 @@ function calculatePercentile(sortedValues: number[], percentile: number): number
 
 export async function dashboardRoutes(app: FastifyInstance) {
     app.addHook("onRequest", requireDashboardToken);
+
+    app.post(
+        "/events/:id/deliveries/:deliveryId/diagnose",
+        async (request, reply) => {
+            const parsedParams = diagnoseParamsSchema.safeParse(request.params);
+
+            if (!parsedParams.success) {
+                return reply.status(400).send({ error: "Parâmetros de ID inválidos." });
+            }
+
+            const { id, deliveryId } = parsedParams.data;
+
+            const delivery = await prisma.deliveryAttempt.findFirst({
+                where: {
+                    id: deliveryId,
+                    eventId: id,
+                },
+                include: {
+                    event: {
+                        select: {
+                            endpointUrl: true,
+                            payload: true,
+                        },
+                    },
+                },
+            });
+
+            if (!delivery) {
+                return reply
+                    .status(404)
+                    .send({ error: "Tentativa de entrega não encontrada." });
+            }
+
+            if (
+                delivery.statusCode === null ||
+                delivery.statusCode < 400 ||
+                delivery.statusCode > 599
+            ) {
+                return reply.status(400).send({
+                    error:
+                        "O diagnóstico com IA está disponível apenas para respostas HTTP 4xx/5xx.",
+                });
+            }
+
+            try {
+                const result = await diagnoseWebhookError({
+                    endpointUrl: delivery.event.endpointUrl,
+                    statusCode: delivery.statusCode,
+                    responseBody: delivery.responseBody,
+                    payload: delivery.event.payload,
+                    durationMs: delivery.durationMs,
+                });
+
+                return reply.status(200).send(result);
+            } catch (err) {
+                if (err instanceof AiDiagnosisError) {
+                    return reply.status(err.statusCode).send({ error: err.message });
+                }
+                throw err;
+            }
+        }
+    );
 
     app.get("/events", async (request, reply) => {
         const parsedQuery = listEventsQuerySchema.safeParse(request.query);
