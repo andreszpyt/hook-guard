@@ -36,7 +36,7 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: API_URL
-        value: https://hookguard-api.onrender.com
+        value: https://hookguard-api-ny5m.onrender.com
       - key: DASHBOARD_TOKEN
         fromService:
           type: web
