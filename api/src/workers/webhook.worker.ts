@@ -1,8 +1,11 @@
+
 import { Worker, type Job } from "bullmq";
 import { prisma } from "../lib/prisma.js";
 import { createRedisConnection } from "../lib/redis.js";
 import { safePostJson } from "../lib/safe-request.js";
 import { WEBHOOK_QUEUE_NAME, type WebhookJobData } from "../queues/webhook.queue.js";
+import { env } from "../env.js";
+import { buildSignatureHeader } from "../lib/hmac.js";
 
 async function processWebhook(job: Job<WebhookJobData>) {
     const { eventId } = job.data;
@@ -22,10 +25,24 @@ async function processWebhook(job: Job<WebhookJobData>) {
     let errorMessage: string | null = null;
 
     try {
+        // Serializa o payload para garantir que a assinatura
+        // seja calculada exatamente sobre o corpo enviado.
+        const rawBody = JSON.stringify(event.payload);
+
+        // Gera a assinatura HMAC do webhook.
+        const signatureHeader = buildSignatureHeader(
+            rawBody,
+            env.WEBHOOK_SIGNING_SECRET
+        );
+
+        // Envia o webhook com os headers de autenticação.
         const response = await safePostJson(
             event.endpointUrl,
-            event.payload,
-            { "X-HookGuard-Event-Id": event.id },
+            rawBody,
+            {
+                "X-HookGuard-Event-Id": event.id,
+                "X-HookGuard-Signature": signatureHeader,
+            },
             5000
         );
 
@@ -36,7 +53,9 @@ async function processWebhook(job: Job<WebhookJobData>) {
             errorMessage = `HTTP ${statusCode}`;
         }
     } catch (err) {
-        errorMessage = err instanceof Error ? err.message : "Unknown network error";
+        errorMessage = err instanceof Error
+            ? err.message
+            : "Unknown network error";
     }
 
     const durationMs = Date.now() - startTime;
@@ -70,7 +89,7 @@ async function processWebhook(job: Job<WebhookJobData>) {
             lastError: null
         }
     });
-} // <-- fechamento correto da função processWebhook
+}
 
 const webhookWorker = new Worker<WebhookJobData>(
     WEBHOOK_QUEUE_NAME,
@@ -100,11 +119,16 @@ webhookWorker.on("failed", async (job, err) => {
             }
         });
     } catch (dbErr) {
-        console.error("[Worker] Error updating status in the database:", dbErr);
+        console.error(
+            "[Worker] Error updating status in the database:",
+            dbErr
+        );
     }
 
     if (isFinalFailure) {
-        console.error(`[Worker] Event ${job.data.eventId} moved to DLQ: ${err.message}`);
+        console.error(
+            `[Worker] Event ${job.data.eventId} moved to DLQ: ${err.message}`
+        );
     } else {
         console.warn(
             `[Worker] Attempt ${job.attemptsMade}/${maxAttempts} failed for ${job.data.eventId}. Retrying...`

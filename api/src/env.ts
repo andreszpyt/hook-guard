@@ -7,7 +7,8 @@ const envSchema = z.object({
     REDIS_URL: z.url(),
     DASHBOARD_TOKEN: z.string().min(32),
     // Development only: lets webhooks target localhost and private networks.
-    ALLOW_PRIVATE_ENDPOINTS: z.stringbool().default(false)
+    ALLOW_PRIVATE_ENDPOINTS: z.stringbool().default(false),
+    WEBHOOK_SIGNING_SECRET: z.string().min(32)
 });
 
 const parsed = envSchema.safeParse(process.env);

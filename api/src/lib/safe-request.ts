@@ -94,7 +94,7 @@ export interface SafeResponse {
 /** POSTs JSON without following redirects, which could lead to internal addresses. */
 export function safePostJson(
     rawUrl: string,
-    payload: unknown,
+    rawBody: string,
     headers: Record<string, string>,
     timeoutMs: number
 ): Promise<SafeResponse> {
@@ -103,7 +103,8 @@ export function safePostJson(
         if (urlError) return reject(new Error(urlError));
 
         const url = new URL(rawUrl);
-        const body = JSON.stringify(payload);
+        const body = rawBody;
+
         const client = url.protocol === "https:" ? https : http;
 
         const req = client.request(
