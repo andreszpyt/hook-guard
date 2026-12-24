@@ -4,6 +4,7 @@ import { env } from "./env.js";
 import { prisma } from "./lib/prisma.js";
 import { dashboardRoutes } from "./routes/dashboard.routes.js";
 import { webhookRoutes } from "./routes/webhook.routes.js";
+import { startWebhookWorker } from "./workers/webhook.worker.js";
 
 const app = Fastify({ logger: true });
 
@@ -14,6 +15,9 @@ app.get("/health", async () => {
 
 const start = async () => {
     try {
+        if (env.RUN_WORKER_IN_API) {
+            startWebhookWorker();
+        }
         await app.register(cors, {
             origin: "http://localhost:3000",
             methods: ["GET", "POST", "OPTIONS"],

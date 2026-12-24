@@ -5,10 +5,10 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "dev:worker": "tsx watch src/workers/webhook.worker.ts",
+    "dev:worker": "tsx watch src/workers/start.worker.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "worker": "node dist/workers/webhook.worker.js"
+    "worker": "node dist/workers/start.worker.js"
   },
   "keywords": [],
   "author": "",

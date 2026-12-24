@@ -91,49 +91,55 @@ async function processWebhook(job: Job<WebhookJobData>) {
     });
 }
 
-const webhookWorker = new Worker<WebhookJobData>(
-    WEBHOOK_QUEUE_NAME,
-    processWebhook,
-    {
-        connection: createRedisConnection(),
-        concurrency: 5
-    }
-);
+export function startWebhookWorker() {
+    const webhookWorker = new Worker<WebhookJobData>(
+        WEBHOOK_QUEUE_NAME,
+        processWebhook,
+        {
+            connection: createRedisConnection(),
+            concurrency: 5,
+            // Seconds to block on an idle queue. New jobs still wake the worker
+            // at once; this only cuts idle commands on Upstash's free quota.
+            drainDelay: 30
+        }
+    );
 
-webhookWorker.on("completed", (job) => {
-    console.log(`[Worker] Event ${job.data.eventId} delivered successfully`);
-});
+    webhookWorker.on("completed", (job) => {
+        console.log(`[Worker] Event ${job.data.eventId} delivered successfully`);
+    });
 
-webhookWorker.on("failed", async (job, err) => {
-    if (!job) return;
+    webhookWorker.on("failed", async (job, err) => {
+        if (!job) return;
 
-    const maxAttempts = job.opts.attempts ?? 1;
-    const isFinalFailure = job.attemptsMade >= maxAttempts;
+        const maxAttempts = job.opts.attempts ?? 1;
+        const isFinalFailure = job.attemptsMade >= maxAttempts;
 
-    try {
-        await prisma.webhookEvent.update({
-            where: { id: job.data.eventId },
-            data: {
-                status: isFinalFailure ? "DLQ" : "FAILED",
-                lastError: err.message
-            }
-        });
-    } catch (dbErr) {
-        console.error(
-            "[Worker] Error updating status in the database:",
-            dbErr
-        );
-    }
+        try {
+            await prisma.webhookEvent.update({
+                where: { id: job.data.eventId },
+                data: {
+                    status: isFinalFailure ? "DLQ" : "FAILED",
+                    lastError: err.message
+                }
+            });
+        } catch (dbErr) {
+            console.error(
+                "[Worker] Error updating status in the database:",
+                dbErr
+            );
+        }
 
-    if (isFinalFailure) {
-        console.error(
-            `[Worker] Event ${job.data.eventId} moved to DLQ: ${err.message}`
-        );
-    } else {
-        console.warn(
-            `[Worker] Attempt ${job.attemptsMade}/${maxAttempts} failed for ${job.data.eventId}. Retrying...`
-        );
-    }
-});
+        if (isFinalFailure) {
+            console.error(
+                `[Worker] Event ${job.data.eventId} moved to DLQ: ${err.message}`
+            );
+        } else {
+            console.warn(
+                `[Worker] Attempt ${job.attemptsMade}/${maxAttempts} failed for ${job.data.eventId}. Retrying...`
+            );
+        }
+    });
 
-console.log(`[Worker] Listening queue: "${WEBHOOK_QUEUE_NAME}"...`);
+    console.log(`[Worker] Listening queue: "${WEBHOOK_QUEUE_NAME}"...`);
+    return webhookWorker;
+}

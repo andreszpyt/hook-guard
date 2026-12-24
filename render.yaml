@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: hookguard-api
+    runtime: node
+    plan: free
+    region: virginia
+    rootDir: api
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: DASHBOARD_TOKEN
+        generateValue: true
+      - key: WEBHOOK_SIGNING_SECRET
+        generateValue: true
+      - key: ALLOW_PRIVATE_ENDPOINTS
+        value: "false"
+      - key: RUN_WORKER_IN_API
+        value: "true"
+
+  - type: web
+    name: hookguard-dashboard
+    runtime: node
+    plan: free
+    region: virginia
+    rootDir: dashboard
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- --hostname 0.0.0.0
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: API_URL
+        value: https://hookguard-api.onrender.com
+      - key: DASHBOARD_TOKEN
+        fromService:
+          type: web
+          name: hookguard-api
+          envVarKey: DASHBOARD_TOKEN
