@@ -26,7 +26,11 @@ const PERIOD_OPTIONS = [
     { label: "7d", value: 168 },
 ] as const;
 
-export function MetricsOverview() {
+interface MetricsOverviewProps {
+    refreshSignal?: number;
+}
+
+export function MetricsOverview({ refreshSignal = 0 }: MetricsOverviewProps) {
     const [hours, setHours] = useState<number>(24);
     const [metrics, setMetrics] = useState<MetricsResponse | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -49,6 +53,7 @@ export function MetricsOverview() {
 
                 const data: MetricsResponse = await response.json();
                 setMetrics(data);
+                setError(null);
             } catch (err) {
                 if (controller.signal.aborted) {
                     return;
@@ -68,7 +73,7 @@ export function MetricsOverview() {
         return () => {
             controller.abort();
         };
-    }, [hours, refreshKey]);
+    }, [hours, refreshKey, refreshSignal]);
 
     function handlePeriodChange(nextHours: number) {
         if (nextHours === hours) return;

@@ -1,4 +1,4 @@
-import { MetricsOverview } from "@/components/metrics-overview";
+import { DashboardShell } from "@/components/dashboard-shell";
 
 export default function HomePage() {
   return (
@@ -18,7 +18,7 @@ export default function HomePage() {
             </div>
           </header>
 
-          <MetricsOverview />
+          <DashboardShell />
         </div>
       </main>
   );
